@@ -1,14 +1,14 @@
 // Best AI Video Formula for Animation — Lock Character, Sound & Quality.
-// Entrypoint: writes the formula text to /output/entry.txt (UTF-8, 1-1000 chars).
-// The formula is a compact, repeatable recipe: one prompt template, the tool
-// chain, three locks (character, sound, quality), a 5-step workflow, and the
-// scene-by-scene application to "Milo the Orange Cat and the Rain Lantern".
-// No randomness, no clock, no network: every run writes the same bytes.
+// Entrypoint: writes the 982-character formula to /output/entry.txt.
+// The formula is one prompt template, the tool chain, three locks
+// (character, sound, quality), a 5-step workflow, and the scene-by-scene
+// application to "Milo the Orange Cat and the Rain Lantern" (3 scenes).
+// Deterministic: no randomness, no clock, no network — same bytes every run.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const LINES: string[] = [
+const FORMULA_LINES: string[] = [
   "FORMULA VIDEO AI: MILO",
   "TEMPLATE: [KARAKTER]+[AKSI]+[TEMPAT]+[CAHAYA]+[GERAKAN]+[SUARA]; salin verbatim, ubah AKSI+SUASANA.",
   "TOOLS: Midjourney still; Kling video; ElevenLabs voice; CapCut.",
@@ -22,25 +22,34 @@ const LINES: string[] = [
   "CARRY-OVER: Frame akhir N = ref N+1; seed, sheet, voice, style tak berubah.",
 ];
 
-const ENTRY: string = LINES.join("\n");
+const ENTRY: string = FORMULA_LINES.join("\n");
 
-function abort(reason: string): never {
+function fail(reason: string): never {
   console.error(`entry invalid: ${reason}`);
   process.exit(1);
 }
 
-// Gate (kit RULES.txt): entry.txt must be UTF-8 text of 1 to 1000 characters,
-// not only white space. Count code points, so multi-byte characters count once.
-// This formula is written to 982 characters, leaving 18 of headroom.
+// Gate (kit RULES.txt): entry.txt is UTF-8 text of 1-1000 characters, not
+// only white space. Code points are counted, so multi-byte characters count once.
 const charCount: number = [...ENTRY].length;
 if (charCount < 1 || charCount > 1000) {
-  abort(`entry must be 1-1000 characters, got ${charCount}`);
+  fail(`entry must be 1-1000 characters, got ${charCount}`);
 }
 if (ENTRY.trim().length === 0) {
-  abort("entry must not be only white space");
+  fail("entry must not be only white space");
 }
-if (LINES.length !== 11) {
-  abort(`entry must hold 11 formula lines, got ${LINES.length}`);
+if (FORMULA_LINES.length !== 11) {
+  fail(`entry must hold 11 formula lines, got ${FORMULA_LINES.length}`);
+}
+
+// Revision (fix session): validate every line — no empty line, no carriage
+// return, no trailing whitespace. A stray CR or trailing space would silently
+// change the character count and break byte-identical grading.
+for (let i = 0; i < FORMULA_LINES.length; i++) {
+  const line = FORMULA_LINES[i];
+  if (line.length === 0) fail(`line ${i + 1} is empty`);
+  if (line.includes("\r")) fail(`line ${i + 1} contains a carriage return`);
+  if (line !== line.trimEnd()) fail(`line ${i + 1} has trailing whitespace`);
 }
 
 const outDir: string = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
@@ -50,7 +59,10 @@ writeFileSync(target, ENTRY, "utf8");
 
 const roundTrip: string = readFileSync(target, "utf8");
 if (roundTrip !== ENTRY) {
-  abort("read-back mismatch: entry.txt differs from the formula");
+  fail("read-back mismatch: entry.txt differs from the formula");
+}
+if (Buffer.byteLength(roundTrip, "utf8") !== Buffer.byteLength(ENTRY, "utf8")) {
+  fail("read-back byte length mismatch");
 }
 
 const digest: string = createHash("sha256").update(ENTRY, "utf8").digest("hex");
